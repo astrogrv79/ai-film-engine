@@ -1,0 +1,67 @@
+name: V5 zero-cost recovery quality test
+on:
+  workflow_dispatch:
+    inputs:
+      voice:
+        description: Hindi narrator
+        type: choice
+        options: [Male, Female]
+        default: Male
+  push:
+    paths:
+      - .github/workflows/v5-zero-cost.yml
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v5-zero-cost-development-test
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Reuse original V5 AI illustrations
+        uses: actions/download-artifact@v4
+        with:
+          name: ai-film-v5-Male-Edge
+          run-id: 48355787945
+          github-token: ${{ github.token }}
+          path: output-v5
+      - name: Install local CPU narration and rendering libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core espeak-ng
+          python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install 'numpy==2.2.6' 'Pillow==11.3.0' 'kokoro==0.9.4' edge-tts
+      - name: Generate narrated development fixture without paid API
+        env:
+          VOICE: ${{ inputs.voice || 'Male' }}
+          HF_HUB_DISABLE_TELEMETRY: '1'
+        run: python render_v5_recovery.py --voice "$VOICE"
+      - name: Verify exported film
+        run: |
+          ffmpeg -v error -xerror -i output-v5/film-v5.mp4 -f null -
+          ffprobe -v error -show_format -show_streams -of json output-v5/film-v5.mp4 > output-v5/probe.json
+          python -c "import json; p=json.load(open('output-v5/probe.json')); v=next(s for s in p['streams'] if s['codec_type']=='video'); assert (v['width'],v['height'])==(1080,1920); assert abs(float(p['format']['duration'])-30)<.2; assert any(s['codec_type']=='audio' for s in p['streams'])"
+          ffmpeg -hide_banner -i output-v5/film-v5.mp4 -vn -af ebur128=peak=true -f null - 2> output-v5/loudness.txt
+          ffmpeg -v error -i output-v5/film-v5.mp4 -vf 'fps=1/6,scale=180:320,tile=5x1' -frames:v 1 output-v5/contact-sheet.jpg
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: v5-zero-cost-${{ inputs.voice || 'Male' }}
+          path: |
+            output-v5/film-v5.mp4
+            output-v5/scene-*.png
+            output-v5/settings.json
+            output-v5/probe.json
+            output-v5/contact-sheet.jpg
+            output-v5/loudness.txt
+            output-v5/narration.wav
+            output-v5/music.wav
+            output-v5/effects.wav
+          retention-days: 3
