@@ -1,0 +1,77 @@
+name: V6 native AI video proof
+on:
+  workflow_dispatch:
+    inputs:
+      credit_approved:
+        description: "Run one billable video request only after verifying eligible credits and spending controls"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: v6-native-video-proof
+  cancel-in-progress: false
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Safety gate
+        env:
+          APPROVED: ${{ inputs.credit_approved }}
+        run: |
+          if [ "$APPROVED" != "true" ]; then
+            echo "Dry run: generation disabled; no billable API request."
+          fi
+      - name: One native video generation request (no retries)
+        if: inputs.credit_approved == true
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          mkdir -p output-v6
+          python - <<'PY'
+          import os, json, base64, urllib.request, urllib.error
+          from pathlib import Path
+          key = os.environ.get("GEMINI_API_KEY")
+          if not key:
+              raise SystemExit("Missing Gemini API secret")
+          body = {
+              "model": "gemini-omni-1.2-flash",
+              "input": "Create a short 8-second vertical cinematic 3D storybook animated film shot. A small expressive blue songbird with a cream belly shivers on a wet mossy branch in a rainy forest. A golden firefly approaches, the bird's eyes widen and its fear turns into hope. Natural animated movement, detailed feathers, rain droplets, depth of field, beautiful teal and amber lighting, smooth camera push-in, clear visual storytelling. Original gentle suspense-to-hope orchestral score, rain ambience and magical chime synchronized with the firefly arrival. No dialogue, no narration, no added text. Preserve required provenance marks.",
+              "response_format": {"type":"video","aspect_ratio":"9:16"},
+              "background":False, "store":False, "stream":False
+          }
+          req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/interactions",data=json.dumps(body).encode(),headers={"x-goog-api-key":key,"Content-Type":"application/json"})
+          try:
+              with urllib.request.urlopen(req, timeout=480) as response:
+                  result=json.load(response)
+          except urllib.error.HTTPError as e:
+              try:
+                  status=json.loads(e.read()).get("error",{}).get("status","UNKNOWN")
+              except Exception:
+                  status="UNKNOWN"
+              raise SystemExit(f"Generation failed: HTTP {e.code}, {status}; no automatic retry")
+          for step in result.get("steps",[]):
+              if step.get("type")!="model_output": continue
+              for part in step.get("content",[]):
+                  if part.get("type")=="video" and part.get("data"):
+                      Path("output-v6/native-proof.mp4").write_bytes(base64.b64decode(part["data"]))
+                      print("Native video received. No more generation requests.")
+                      break
+          if not Path("output-v6/native-proof.mp4").exists():
+              raise SystemExit("No inline video returned; do not retry automatically.")
+          PY
+      - name: Verify original generated video
+        if: inputs.credit_approved == true
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -v error -xerror -i output-v6/native-proof.mp4 -f null -
+          ffprobe -v error -show_format -show_streams -of json output-v6/native-proof.mp4 > output-v6/probe.json
+          python -c "import json; p=json.load(open('output-v6/probe.json')); assert any(s['codec_type']=='video' for s in p['streams']); print('Audio present:',any(s['codec_type']=='audio' for s in p['streams'])); print('Duration:',p['format']['duration'])"
+      - uses: actions/upload-artifact@v4
+        if: inputs.credit_approved == true
+        with:
+          name: v6-native-ai-proof
+          path: output-v6/
+          retention-days: 3
