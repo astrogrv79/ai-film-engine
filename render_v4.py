@@ -46,7 +46,7 @@ def plates():
     moods=["warm sunset woodland with branch","violent nighttime forest storm","dark wet forest clearing with branch","deep rainy forest path","golden sunrise woodland with thick branch","warm sunlit forest canopy with branch"]
     for i,mood in enumerate(moods):
         prompt=f"Vertical cinematic hand-painted children's animated film background, {mood}, richly textured foliage, layered depth, atmospheric perspective, painterly soft light, warm amber and blue-green palette, clear central staging space for animated bird and firefly, no animals, no people, no letters, no text. Consistent art direction."
-        body=json.dumps({"model":os.getenv("IMAGE_MODEL","gpt-image-1"),"prompt":prompt,"size":"1024x1536","quality":"medium","n":1}).encode()
+        body=json.dumps({"model":os.getenv("IMAGE_MODEL","gpt-image-2.5-sunburst"),"prompt":prompt,"size":"1024x1536","quality":"medium","n":1}).encode()
         req=urllib.request.Request("https://api.openai.com/v1/images/generations",data=body,headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
         with urllib.request.urlopen(req,timeout=180) as resp: data=json.load(resp)
         path=O/f"ai-plate-{i}.png";path.write_bytes(base64.b64decode(data["data"][0]["b64_json"]))
@@ -55,8 +55,8 @@ async def voice():
     a=np.zeros(D*R,dtype=np.float32); timing=[]
     for i,(hi,*_) in enumerate(S):
         path=O/f"voice-{i:02d}.mp3"
-        rate="+8%" if i in (0,3,5,8,14) else "+10%"
-        pitch="-2Hz" if VOICE=="Male" else "+0Hz"
+        rate={0:"+4%",3:"+8%",5:"+15%",7:"-3%",8:"+4%",10:"+13%",13:"+2%",14:"-4%"}.get(i,"+7%")
+        pitch=({0:"-3Hz",3:"-4Hz",5:"+2Hz",7:"-3Hz",13:"+1Hz",14:"-5Hz"}.get(i,"-2Hz") if VOICE=="Male" else "+0Hz")
         for attempt in range(3):
             try:
                 await edge_tts.Communicate(hi,VOICE_ID,rate=rate,pitch=pitch).save(str(path))
