@@ -1,0 +1,45 @@
+name: V3 illustrated film quality test
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - render_v3.py
+      - .github/workflows/render-v3.yml
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python -m pip install 'numpy==2.2.6' 'Pillow==11.3.0' edge-tts
+      - name: Generate illustrated film and sound
+        run: python render_v3.py
+      - name: Verify decode, duration, audio and frames
+        run: |
+          ffmpeg -v error -xerror -i output-v3/one-small-light-v3.mp4 -f null -
+          ffprobe -v error -show_format -show_streams -of json output-v3/one-small-light-v3.mp4 > output-v3/probe.json
+          python -c "import json; p=json.load(open('output-v3/probe.json')); v=next(s for s in p['streams'] if s['codec_type']=='video'); assert (v['width'],v['height'])==(1080,1920); assert abs(float(p['format']['duration'])-36)<.2; assert any(s['codec_type']=='audio' for s in p['streams'])"
+          ffmpeg -hide_banner -i output-v3/one-small-light-v3.mp4 -af ebur128=peak=true -vn -f null - 2> output-v3/loudness.txt
+          ffmpeg -v error -i output-v3/one-small-light-v3.mp4 -vf 'fps=1/6,scale=270:480,tile=3x2' -frames:v 1 output-v3/contact-sheet.jpg
+          tail -15 output-v3/loudness.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: illustrated-film-v3
+          path: |
+            output-v3/one-small-light-v3.mp4
+            output-v3/contact-sheet.jpg
+            output-v3/probe.json
+            output-v3/loudness.txt
+            output-v3/narration.wav
+            output-v3/score.wav
+            output-v3/effects.wav
+          retention-days: 3
