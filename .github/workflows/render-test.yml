@@ -1,0 +1,37 @@
+name: CPU film rendering test
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - render_test.py
+      - .github/workflows/render-test.yml
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install renderer dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python -m pip install 'numpy==2.2.6' 'Pillow==11.3.0'
+      - name: Render original test film
+        run: python render_test.py
+      - name: Validate output
+        run: |
+          ffmpeg -v error -xerror -i output/test-film.mp4 -f null -
+          ffprobe -v error -show_format -show_streams -of json output/test-film.mp4 > output/probe.json
+          python -c "import json; p=json.load(open('output/probe.json')); v=next(s for s in p['streams'] if s['codec_type']=='video'); assert (v['width'],v['height'])==(1080,1920); assert abs(float(p['format']['duration'])-30)<0.2; assert any(s['codec_type']=='audio' for s in p['streams'])"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpu-film-test
+          path: |
+            output/test-film.mp4
+            output/probe.json
+          retention-days: 3
