@@ -1,0 +1,65 @@
+name: V4 hybrid film test
+on:
+  workflow_dispatch:
+    inputs:
+      voice:
+        description: Hindi narrator
+        type: choice
+        options:
+          - Male
+          - Female
+        default: Female
+      visuals:
+        description: Visual engine (AI backgrounds requires paid API secret)
+        type: choice
+        options:
+          - Procedural
+          - AI backgrounds
+        default: Procedural
+  push:
+    paths:
+      - render_v4.py
+      - .github/workflows/render-v4.yml
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python -m pip install 'numpy==2.2.6' 'Pillow==11.3.0' edge-tts
+      - name: Render V4 test
+        env:
+          VOICE_GENDER: ${{ inputs.voice || 'Female' }}
+          VISUAL_MODE: ${{ inputs.visuals || 'Procedural' }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: python render_v4.py
+      - name: Verify output
+        run: |
+          ffmpeg -v error -xerror -i output-v4/film-v4.mp4 -f null -
+          ffprobe -v error -show_format -show_streams -of json output-v4/film-v4.mp4 > output-v4/probe.json
+          python -c "import json; p=json.load(open('output-v4/probe.json')); v=next(s for s in p['streams'] if s['codec_type']=='video'); assert (v['width'],v['height'])==(1080,1920); assert abs(float(p['format']['duration'])-60)<.2; assert any(s['codec_type']=='audio' for s in p['streams'])"
+          ffmpeg -hide_banner -i output-v4/film-v4.mp4 -vn -af ebur128=peak=true -f null - 2> output-v4/loudness.txt
+          ffmpeg -v error -i output-v4/film-v4.mp4 -vf 'fps=1/4,scale=180:320,tile=5x3' -frames:v 1 output-v4/contact-sheet.jpg
+          tail -15 output-v4/loudness.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hybrid-film-v4-${{ inputs.voice || 'Female' }}
+          path: |
+            output-v4/film-v4.mp4
+            output-v4/settings.json
+            output-v4/probe.json
+            output-v4/loudness.txt
+            output-v4/contact-sheet.jpg
+            output-v4/narration.wav
+            output-v4/score.wav
+            output-v4/effects.wav
+          retention-days: 3
