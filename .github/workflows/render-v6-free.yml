@@ -1,0 +1,70 @@
+name: V6 zero-cost cinematic quality test
+on:
+  workflow_dispatch:
+    inputs:
+      voice:
+        description: Hindi narrator
+        type: choice
+        options: [Male, Female]
+        default: Male
+  push:
+    paths:
+      - .github/workflows/render-v6-free.yml
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v6-free-development
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Reuse original AI illustration source assets
+        uses: actions/download-artifact@v4
+        with:
+          name: v5-zero-cost-Male
+          run-id: 48365799965
+          github-token: ${{ github.token }}
+          path: source-v5
+      - name: Install free CPU dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core espeak-ng
+          python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install 'numpy==2.2.6' 'Pillow==11.3.0' 'kokoro==0.9.4' 'opencv-python-headless==4.11.0.86'
+      - name: Render ten-shot development sample
+        env:
+          VOICE: ${{ inputs.voice || 'Male' }}
+          HF_HUB_DISABLE_TELEMETRY: '1'
+        run: python render_v6_free.py --voice "$VOICE"
+      - name: Validate full decode, audio, duration and resolution
+        run: |
+          ffmpeg -v error -xerror -i output-v6-free/film-v6-free.mp4 -f null -
+          ffprobe -v error -show_format -show_streams -of json output-v6-free/film-v6-free.mp4 > output-v6-free/probe.json
+          python -c "import json; p=json.load(open('output-v6-free/probe.json')); v=next(s for s in p['streams'] if s['codec_type']=='video'); assert (v['width'],v['height'])==(1080,1920); assert abs(float(p['format']['duration'])-30)<.2; assert any(s['codec_type']=='audio' for s in p['streams'])"
+          ffmpeg -hide_banner -i output-v6-free/film-v6-free.mp4 -vn -af ebur128=peak=true -f null - 2> output-v6-free/loudness.txt
+          ffmpeg -v error -ss 1.5 -i output-v6-free/film-v6-free.mp4 -vf 'fps=1/3,scale=180:320,tile=5x2' -frames:v 1 output-v6-free/contact-sheet.jpg
+          tail -15 output-v6-free/loudness.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cinematic-v6-free-${{ inputs.voice || 'Male' }}
+          path: |
+            output-v6-free/film-v6-free.mp4
+            output-v6-free/character.png
+            output-v6-free/preview-*.jpg
+            output-v6-free/contact-sheet.jpg
+            output-v6-free/settings.json
+            output-v6-free/probe.json
+            output-v6-free/loudness.txt
+            output-v6-free/narration.wav
+            output-v6-free/music.wav
+            output-v6-free/effects.wav
+          if-no-files-found: warn
+          retention-days: 3
