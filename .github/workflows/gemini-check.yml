@@ -1,0 +1,47 @@
+name: Gemini API connection check
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/gemini-check.yml
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify secret and discover model catalog (no generation)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os, json, urllib.request, urllib.error
+          key = os.environ.get("GEMINI_API_KEY")
+          if not key:
+              raise SystemExit("Missing GEMINI_API_KEY repository secret")
+          url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100"
+          models = []
+          for page in range(5):
+              req = urllib.request.Request(url, headers={"x-goog-api-key": key})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as response:
+                      data = json.load(response)
+              except urllib.error.HTTPError as e:
+                  try:
+                      status = json.loads(e.read()).get("error",{}).get("status","UNKNOWN")
+                  except Exception:
+                      status = "UNKNOWN"
+                  raise SystemExit(f"Model catalog request failed: HTTP {e.code}, {status}")
+              models.extend(data.get("models", []))
+              token = data.get("nextPageToken")
+              if not token: break
+              from urllib.parse import urlencode
+              url = "https://generativelanguage.googleapis.com/v1beta/models?" + urlencode({"pageSize":100,"pageToken":token})
+          print("Authentication and catalog request succeeded.")
+          for m in models:
+              name = m.get("name","")
+              if any(x in name.lower() for x in ("gemini","veo","imagen","omni","lyria")):
+                  print(name, ",".join(m.get("supportedGenerationMethods",[])))
+          print("No generation calls made. Catalog visibility does not prove billing or generation eligibility.")
+          PY
