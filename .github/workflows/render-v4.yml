@@ -8,7 +8,7 @@ on:
         options:
           - Male
           - Female
-        default: Female
+        default: Male
       visuals:
         description: Visual engine (AI backgrounds requires paid API secret)
         type: choice
@@ -16,10 +16,6 @@ on:
           - Procedural
           - AI backgrounds
         default: Procedural
-  push:
-    paths:
-      - render_v4.py
-      - .github/workflows/render-v4.yml
 permissions:
   contents: read
 jobs:
@@ -38,7 +34,7 @@ jobs:
           python -m pip install 'numpy==2.2.6' 'Pillow==11.3.0' edge-tts
       - name: Render V4 test
         env:
-          VOICE_GENDER: ${{ inputs.voice || 'Female' }}
+          VOICE_GENDER: ${{ inputs.voice || 'Male' }}
           VISUAL_MODE: ${{ inputs.visuals || 'Procedural' }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: python render_v4.py
@@ -52,7 +48,7 @@ jobs:
           tail -15 output-v4/loudness.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: hybrid-film-v4-${{ inputs.voice || 'Female' }}
+          name: hybrid-film-v4-${{ inputs.voice || 'Male' }}
           path: |
             output-v4/film-v4.mp4
             output-v4/settings.json
