@@ -1,0 +1,4 @@
+__pycache__/
+*.py[cod]
+.jobs/
+output-google-vids/

@@ -1,0 +1,35 @@
+name: Google Vids Cinematic Short (no paid API)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "google_vids_short.py"
+      - "presets/example.google-vids.json"
+      - "tests/test_google_vids_short.py"
+      - ".github/workflows/google-vids-short.yml"
+  pull_request:
+    paths:
+      - "google_vids_short.py"
+      - "presets/example.google-vids.json"
+      - "tests/test_google_vids_short.py"
+      - ".github/workflows/google-vids-short.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-preset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install local editor dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - name: Check prompt planning and a synthetic MP4 end-to-end
+        run: python3 -m unittest discover -s tests -v

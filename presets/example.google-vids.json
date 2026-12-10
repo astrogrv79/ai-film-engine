@@ -1,0 +1,15 @@
+{
+  "title": "The Lost Lantern",
+  "style": "Handcrafted cinematic 3D storybook animation, with articulated movement, realistic wet textures and clear silhouettes.",
+  "character_lock": "One small orange fox with a white muzzle, dark front paws, and a notched left ear. A single hexagonal copper lantern with amber light.",
+  "setting": "A rainy forest path in deep teal, with wet stones, soft fog and a warm mountain cabin.",
+  "opening": "Open already close on a lantern rolling downhill on wet stones. The fox jumps across a narrow puddle and stops the lantern with one paw. Water splashes against the lens. Its light reveals a trail. End as the fox turns toward the trail.",
+  "continuation": "Track low alongside the fox as it follows the trail past a leaning pine. Cut to a wide view of a cabin and then a close-up as the fox sets the lantern beside the door and relaxes in its golden light.",
+  "hindi_narration": "लालटेन ढलान पर लुढ़क गई। लोमड़ी ने उसे रोक लिया। रोशनी में रास्ता दिखा, और वह घर पहुँच गई।",
+  "captions": [
+    {"start": 0.65, "end": 3.6, "text": "The lantern rolled downhill."},
+    {"start": 3.85, "end": 6.25, "text": "The fox stopped it."},
+    {"start": 6.55, "end": 9.1, "text": "The light revealed a trail."},
+    {"start": 11.50, "end": 15.75, "text": "And the fox found its way home."}
+  ]
+}
